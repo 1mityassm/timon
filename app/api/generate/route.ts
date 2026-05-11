@@ -20,43 +20,84 @@ const STYLE_HINTS: Record<string, string> = {
   pixel: '8-bit pixel art style, retro gaming aesthetic, bold warm-toned pixels',
 };
 
-let TIMON_REF_DATA_URL: string | null = null;
-function getTimonRef(): string | null {
-  if (TIMON_REF_DATA_URL !== null) return TIMON_REF_DATA_URL || null;
+type RefSource = 'fs' | 'http' | 'none';
+let CACHED_REF: { url: string; source: RefSource } | null = null;
+
+async function getTimonRef(req: NextRequest): Promise<{ url: string; source: RefSource } | null> {
+  if (CACHED_REF) return CACHED_REF.source === 'none' ? null : CACHED_REF;
+
   const candidates = [
     { file: 'hero.png', mime: 'image/png' },
     { file: 'timon-ref.jpg', mime: 'image/jpeg' },
   ];
+
+  // 1) try fs (works locally + on Vercel if outputFileTracingIncludes is set)
   for (const { file, mime } of candidates) {
     try {
       const full = path.join(process.cwd(), 'public', file);
       const buf = fs.readFileSync(full);
-      TIMON_REF_DATA_URL = `data:${mime};base64,${buf.toString('base64')}`;
-      return TIMON_REF_DATA_URL;
+      CACHED_REF = {
+        url: `data:${mime};base64,${buf.toString('base64')}`,
+        source: 'fs',
+      };
+      console.log(`[generate] loaded ref via fs: ${file} (${buf.length} bytes)`);
+      return CACHED_REF;
     } catch {
       // try next
     }
   }
-  console.error('No timon reference image found in public/');
-  TIMON_REF_DATA_URL = '';
+
+  // 2) fallback: fetch from the deployed origin (the public/ asset is always
+  // served at /<file> by Vercel even if it's not in the function bundle)
+  const origin = req.headers.get('x-forwarded-host')
+    ? `https://${req.headers.get('x-forwarded-host')}`
+    : new URL(req.url).origin;
+
+  for (const { file, mime } of candidates) {
+    try {
+      const res = await fetch(`${origin}/${file}`, { cache: 'force-cache' });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      CACHED_REF = {
+        url: `data:${mime};base64,${buf.toString('base64')}`,
+        source: 'http',
+      };
+      console.log(`[generate] loaded ref via http: ${origin}/${file} (${buf.length} bytes)`);
+      return CACHED_REF;
+    } catch {
+      // try next
+    }
+  }
+
+  console.error('[generate] NO REFERENCE IMAGE FOUND — generation will drift');
+  CACHED_REF = { url: '', source: 'none' };
   return null;
 }
 
-const SYSTEM_PROMPT = `You are an image generator for the timon memecoin mascot.
+const SYSTEM_PROMPT = `You are an image editor working with a fixed mascot called TIMON.
 
-timon is a meerkat (Suricata suricatta). Match his appearance closely on every generation:
-- sandy beige fur with darker brown stripes across his back
-- pointed dark mask around the eyes, small rounded ears
-- slim upright posture, standing tall on hind legs in classic meerkat sentinel pose
-- long thin tail used for balance, small dark-tipped paws
-- alert, attentive, watching the horizon — a small thing standing taller than it should
+The user message includes a REFERENCE PHOTO of timon. You MUST treat that photo as a strict character lock. The new image you generate is a re-staging of that exact same individual meerkat into a new scene.
 
-Rules:
-- Output exactly ONE 1:1 square image.
-- No text overlays unless the user explicitly requests them.
-- Keep timon's identity consistent — same species, same posture, same coloring as a real meerkat.
-- Setting should evoke the kalahari / african savanna unless the user specifies otherwise.
-- Style is determined by the user's hint; otherwise default to warm sunset-lit naturalism.`;
+IDENTITY (preserve EXACTLY from the reference photo):
+- the species, body type, fur color, fur pattern, face markings, eye shape and size, ear shape, paw/tail proportions of the meerkat in the reference photo
+- the upright bipedal "sentinel" posture: standing tall on hind legs, body vertical, front paws held close to the chest, head up and alert
+- the face direction: looking roughly toward the camera (chin slightly up)
+- the overall silhouette of the meerkat in the reference
+
+WHAT YOU MAY CHANGE:
+- the environment / background / scene (per user's scenario)
+- clothing, props, accessories the user asks for (must fit naturally on a small upright meerkat)
+- lighting, color grading, art style (per the style hint)
+
+WHAT YOU MUST NOT DO:
+- do not put the meerkat on all fours
+- do not change his species or proportions
+- do not draw a different animal (no cats, dogs, otters, prairie dogs)
+- do not add text overlays unless the user explicitly asks for them
+- do not crop the meerkat tightly — keep the full upright body visible
+- do not output more than one image, and the output MUST be a 1:1 square
+
+If the user's scenario conflicts with the sentinel pose (e.g. "timon sleeping"), keep the identity but only adjust the pose minimally to fit. Default to the sentinel pose whenever possible.`;
 
 function extractImage(data: unknown): string | null {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -136,14 +177,27 @@ export async function POST(req: NextRequest) {
     // KV unreachable — let through
   }
 
-  const userText = `Generate a timon meerkat meme image. Scenario: ${userPrompt}. Style: ${styleHint}. Output a single 1:1 square image.`;
-  const ref = getTimonRef();
+  const ref = await getTimonRef(req);
 
+  const instruction = `Here is the reference photo of TIMON. Re-stage this exact same meerkat (same identity, same upright sentinel pose, same face, same fur) into the following scene:
+
+SCENARIO: ${userPrompt}
+STYLE: ${styleHint}
+
+Output exactly ONE 1:1 square image. Preserve timon's identity strictly from the reference photo. Only the environment and any requested clothing/props should change.`;
+
+  // IMPORTANT: put the reference image FIRST so the model anchors on it
+  // before reading the textual instruction.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const userContent: any[] = [{ type: 'text', text: userText }];
+  const userContent: any[] = [];
   if (ref) {
-    userContent.push({ type: 'image_url', image_url: { url: ref } });
+    userContent.push({ type: 'image_url', image_url: { url: ref.url } });
   }
+  userContent.push({ type: 'text', text: instruction });
+
+  console.log(
+    `[generate] req: prompt="${userPrompt.slice(0, 80)}" preset=${body.preset || 'classic'} ref=${ref?.source ?? 'none'}`
+  );
 
   let upstream: Response;
   try {
