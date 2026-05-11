@@ -29,6 +29,11 @@ export const metadata: Metadata = {
   description:
     'timon is a viral meerkat memecoin on solana. a watcher, a sentinel, catching the sun.',
   metadataBase: new URL('https://timon.example'),
+  icons: {
+    icon: '/fav.png',
+    shortcut: '/fav.png',
+    apple: '/fav.png',
+  },
   openGraph: {
     title: 'timon — standing tall under the kalahari sun',
     description: 'timon is a viral meerkat memecoin on solana.',

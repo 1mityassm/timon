@@ -22,17 +22,24 @@ const STYLE_HINTS: Record<string, string> = {
 
 let TIMON_REF_DATA_URL: string | null = null;
 function getTimonRef(): string | null {
-  if (TIMON_REF_DATA_URL !== null) return TIMON_REF_DATA_URL;
-  try {
-    const file = path.join(process.cwd(), 'public', 'timon-ref.jpg');
-    const buf = fs.readFileSync(file);
-    TIMON_REF_DATA_URL = `data:image/jpeg;base64,${buf.toString('base64')}`;
-    return TIMON_REF_DATA_URL;
-  } catch (err) {
-    console.error('Failed to load timon reference image:', err);
-    TIMON_REF_DATA_URL = '';
-    return null;
+  if (TIMON_REF_DATA_URL !== null) return TIMON_REF_DATA_URL || null;
+  const candidates = [
+    { file: 'hero.png', mime: 'image/png' },
+    { file: 'timon-ref.jpg', mime: 'image/jpeg' },
+  ];
+  for (const { file, mime } of candidates) {
+    try {
+      const full = path.join(process.cwd(), 'public', file);
+      const buf = fs.readFileSync(full);
+      TIMON_REF_DATA_URL = `data:${mime};base64,${buf.toString('base64')}`;
+      return TIMON_REF_DATA_URL;
+    } catch {
+      // try next
+    }
   }
+  console.error('No timon reference image found in public/');
+  TIMON_REF_DATA_URL = '';
+  return null;
 }
 
 const SYSTEM_PROMPT = `You are an image generator for the timon memecoin mascot.

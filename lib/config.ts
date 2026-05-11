@@ -40,7 +40,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
   name: 'timon',
   tagline: 'standing tall under the kalahari sun',
   ca: 'CA_NOT_SET_YET_UPDATE_VIA_ADMIN',
-  heroImage: '/timon-hero.png',
+  heroImage: '/hero.png',
   aboutText:
     "the timeline burned through cats. it needed something with posture — a watcher, a sentinel, a small thing that stands taller than it should. timon was already going viral on his own dunes — no chart, no token, just a meerkat catching the sun. so we built him a home on solana.",
   twitter: 'https://x.com/',
