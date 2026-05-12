@@ -108,15 +108,17 @@ export default function Nav({ config }: Props) {
           })}
         </div>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="flex items-center gap-2 md:gap-3">
           <button
             onClick={copyCA}
-            className="group flex items-center gap-2 px-3 py-2 rounded-full transition-colors"
+            className="flex items-center gap-2 rounded-full transition-colors"
             style={{
               border: '1px solid var(--border)',
               fontFamily: 'var(--font-mono)',
               fontSize: 12,
               color: 'var(--text-secondary)',
+              padding: '8px 12px',
+              maxWidth: '60vw',
             }}
             onMouseEnter={(e) => {
               (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--accent-sun)';
@@ -127,28 +129,31 @@ export default function Nav({ config }: Props) {
               (e.currentTarget as HTMLButtonElement).style.color = 'var(--text-secondary)';
             }}
             type="button"
+            aria-label="copy contract address"
           >
-            <span>CA: {caShort}</span>
+            <span className="hidden sm:inline">CA:&nbsp;</span>
+            <span>{caShort}</span>
             <span className="material-symbols-rounded" style={{ fontSize: 14 }}>
               content_copy
             </span>
           </button>
-        </div>
 
-        <button
-          className="md:hidden flex items-center justify-center"
-          onClick={() => setOpen(!open)}
-          aria-label="menu"
-          type="button"
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 12,
-            border: '1px solid var(--border)',
-          }}
-        >
-          <span className="material-symbols-rounded">{open ? 'close' : 'menu'}</span>
-        </button>
+          <button
+            className="md:hidden flex items-center justify-center"
+            onClick={() => setOpen(!open)}
+            aria-label="menu"
+            type="button"
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              border: '1px solid var(--border)',
+              flexShrink: 0,
+            }}
+          >
+            <span className="material-symbols-rounded">{open ? 'close' : 'menu'}</span>
+          </button>
+        </div>
       </nav>
 
       {open && (
